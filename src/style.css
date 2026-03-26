@@ -1,0 +1,101 @@
+/* ===== Global Resets ===== */
+html, body, #app {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background-color: #0a0a0f;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #e0e0e0;
+}
+
+/* ===== AR Scene CSS Variables ===== */
+:root {
+  --ar-glass-bg: rgba(15, 15, 25, 0.65);
+  --ar-glass-border: rgba(255, 255, 255, 0.08);
+  --ar-glass-blur: 20px;
+  --ar-accent: #a855f7;
+  --ar-accent-glow: rgba(168, 85, 247, 0.4);
+  --ar-gold: #f59e0b;
+  --ar-gold-glow: rgba(245, 158, 11, 0.4);
+  --ar-danger: #ef4444;
+  --ar-radius: 16px;
+  --ar-radius-sm: 10px;
+}
+
+/* ===== Element Plus Dark Theme Overrides ===== */
+html.dark {
+  --el-bg-color: rgba(15, 15, 25, 0.8);
+  --el-bg-color-overlay: rgba(15, 15, 25, 0.9);
+  --el-border-color-light: rgba(255, 255, 255, 0.08);
+  --el-color-primary: #a855f7;
+  --el-color-primary-light-3: #c084fc;
+  --el-color-primary-dark-2: #7c3aed;
+  --el-color-danger: #ef4444;
+  --el-fill-color-blank: rgba(20, 20, 35, 0.6);
+}
+
+/* ===== Glassmorphism Utility ===== */
+.glass-panel {
+  background: var(--ar-glass-bg);
+  backdrop-filter: blur(var(--ar-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ar-glass-blur));
+  border: 1px solid var(--ar-glass-border);
+  border-radius: var(--ar-radius);
+}
+
+/* ===== Slider Track Override for beauty sliders ===== */
+html.dark .beauty-slider .el-slider__runway {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .beauty-slider .el-slider__bar {
+  background: linear-gradient(90deg, var(--ar-accent), #c084fc);
+}
+
+/* ===== Custom Scrollbar ===== */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 2px;
+}
+
+/* ===== Animations ===== */
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 8px var(--ar-accent-glow); }
+  50% { box-shadow: 0 0 20px var(--ar-accent-glow), 0 0 40px var(--ar-accent-glow); }
+}
+
+@keyframes float-up {
+  0%   { transform: translateY(0) scale(1); opacity: 1; }
+  80%  { opacity: 1; }
+  100% { transform: translateY(-85vh) scale(1.4); opacity: 0; }
+}
+
+@keyframes slide-in-left {
+  0%   { transform: translateX(-120%); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes slide-out-left {
+  0%   { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(-120%); opacity: 0; }
+}
+
+@keyframes bounce-number {
+  0%   { transform: scale(1); }
+  50%  { transform: scale(1.6); }
+  100% { transform: scale(1); }
+}
+
+@keyframes fade-in {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
