@@ -5,6 +5,7 @@
       ref="videoRef"
       class="hidden-video"
       playsinline
+      webkit-playsinline
       autoplay
       muted
     ></video>
@@ -221,11 +222,14 @@ onBeforeUnmount(() => {
 
 .hidden-video {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.001; /* Minimal opacity keeps iOS rendering pipeline active */
   pointer-events: none;
   z-index: -1;
+  transform: scaleX(-1); /* mirror */
 }
 
 .bg-canvas {

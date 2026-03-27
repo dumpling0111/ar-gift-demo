@@ -47,13 +47,18 @@ export function useMediaPipe() {
     
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: true
+        video: { facingMode: 'user' }
       });
       videoElement.srcObject = stream;
       
       await new Promise((resolve) => {
         videoElement.onloadedmetadata = () => {
-          videoElement.play();
+          const playPromise = videoElement.play();
+          if (playPromise !== undefined) {
+             playPromise.catch((e) => {
+               console.warn("Video play prevented by browser:", e);
+             });
+          }
           isWebcamReady.value = true;
           resolve(true);
         };
