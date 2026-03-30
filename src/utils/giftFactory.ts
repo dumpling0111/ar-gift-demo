@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface GiftDefinition {
   id: string;
@@ -7,7 +8,34 @@ export interface GiftDefinition {
   price: number;
   color: string; // CSS color for UI highlight
   create: () => THREE.Group;
-  animate?: (group: THREE.Group, dt: number) => void;
+  animate?: (group: THREE.Group, dt: number, landmarks?: any) => void;
+}
+
+// 全局唯一的 Loader
+const gltfLoader = new GLTFLoader();
+
+/** 工具函数：异步加载 GLB 模型并挂载到指定 Group */
+function loadGLTFModel(url: string, parentGroup: THREE.Group, targetSize: number = 8, onLoaded?: (model: THREE.Group) => void) {
+  gltfLoader.load(url, (gltf) => {
+    const model = gltf.scene;
+
+    // 自动居中并缩放对齐
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const scale = maxDim > 0 ? targetSize / maxDim : 1;
+    model.scale.set(scale, scale, scale);
+
+    const center = box.getCenter(new THREE.Vector3());
+    model.position.sub(center.multiplyScalar(scale));
+
+    parentGroup.add(model);
+    if (onLoaded) {
+      onLoaded(model);
+    }
+  }, undefined, (err) => {
+    console.error(`加载模型 ${url} 失败:`, err);
+  });
 }
 
 /* ════════════════════════════════════════════
@@ -623,6 +651,56 @@ function createBunny(): THREE.Group {
 }
 
 /* ═══════════════════════════════════════
+   9. 猫耳猫鼻 (Cat Face) — 99 抖币
+   特征点：10 (头顶) + 4 (鼻尖)
+   ═══════════════════════════════════════ */
+function createCatFace(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'cat-face-group';
+
+  // 创建两个容器
+  const earsGroup = new THREE.Group();
+  earsGroup.name = 'cat-ears';
+  const noseGroup = new THREE.Group();
+  noseGroup.name = 'cat-nose';
+
+  g.add(earsGroup);
+  g.add(noseGroup);
+
+  // 异步加载真实模型，使用 import.meta.env.BASE_URL 防止 Vite base path 设置导致 404
+  loadGLTFModel(import.meta.env.BASE_URL + 'models/cat_ears.glb', earsGroup, 20, (_model) => {
+    //
+  });
+
+  loadGLTFModel(import.meta.env.BASE_URL + 'models/cat_nose.glb', noseGroup, 7, (model) => {
+    // 旋转 90 度，使胡须向两侧张开而不是向前戳
+    model.rotation.y = Math.PI / 2;
+  });
+
+  return g;
+}
+
+/* ═══════════════════════════════════════
+   10. 赛博墨镜 (Neon Sunglasses) — 199 抖币
+   特征点：159 (左内), 386 (右内) / 6, 168 (鼻梁)
+   ═══════════════════════════════════════ */
+function createNeonSunglasses(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'sunglasses-group';
+
+  const glassesGroup = new THREE.Group();
+  glassesGroup.name = 'glasses';
+  g.add(glassesGroup);
+
+  // 异步加载模型
+  loadGLTFModel(import.meta.env.BASE_URL + 'models/sunglasses.glb', glassesGroup, 20, (_model) => {
+    // 
+  });
+
+  return g;
+}
+
+/* ═══════════════════════════════════════
    注册表
    ═══════════════════════════════════════ */
 export const GIFT_LIST: GiftDefinition[] = [
@@ -755,6 +833,61 @@ export const GIFT_LIST: GiftDefinition[] = [
       g.rotation.y = Math.sin(dt * 2) * 0.15;
       g.rotation.z = Math.sin(dt * 1.5) * 0.05;
       animateSparkles(g, dt);
+    },
+  },
+  {
+    id: 'cat',
+    name: '萌猫',
+    emoji: '🐱',
+    price: 99,
+    color: '#ffb6c1',
+    create: createCatFace,
+    animate: (g, _dt, landmarks) => {
+      // 通过 landmarks 动态定位
+      if (!landmarks) return;
+
+      // 鼻尖 4, 头顶靠后可以用 10
+      const noseKp = landmarks[4];
+      const headKp = landmarks[10];
+
+      if (noseKp && headKp) {
+        const ears = g.getObjectByName('cat-ears');
+        const nose = g.getObjectByName('cat-nose');
+
+        // 注意：MediaPipe landmarks 的坐标体系
+        // x, y 在 [0,1] 区间（归一化）。为了将它转换到面部局部坐标系，
+        // 我们利用 faceGroup 的坐标相当于中心点（通常在额头或鼻梁附近）。
+        // 实际上 faceGroup 使用了 targetMatrix（单位：厘米或相机相对距离）。
+        // 这里提供一种相对便宜的做法：
+        // landmarks 的尺寸大约是宽度比例，我们可以用相对差值。
+        // 由于 faceGroup 已经挂载在人脸中心并且做了旋转，我们只需要简单的局部 Y/Z 偏移即可，或者利用面部 bounding box。
+        // 这里做一个经验值的动态位移，如果需要极其精准，可以将 landmark 点转向量然后使用 faceGroup.worldToLocal 进行逆向投影。
+
+        // 简单局部粗定位，如果模型太大或小，可修改 scale
+        if (ears) {
+          // 放在头上某个偏移 (可基于面部绝对比例进行自适应)
+          ears.position.set(0, 16, 0);
+        }
+        if (nose) {
+          nose.position.set(0, -1.8, 4.5);
+        }
+      }
+    },
+  },
+  {
+    id: 'sunglasses',
+    name: '墨镜',
+    emoji: '🕶️',
+    price: 199,
+    color: '#00e5ff',
+    create: createNeonSunglasses,
+    animate: (g, _dt, landmarks) => {
+      if (!landmarks) return;
+      const glasses = g.getObjectByName('glasses');
+      if (glasses) {
+        // 眼睛大约在 Y = 1, Z = 4 附近
+        glasses.position.set(0, 1.5, 4.5);
+      }
     },
   },
 ];

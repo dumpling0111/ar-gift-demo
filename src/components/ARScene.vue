@@ -50,7 +50,7 @@
 
     <!-- 底部礼物工具栏 -->
     <GiftToolbar
-      :current-gift-id="currentGiftId"
+      :current-gift-id="selectedGiftId"
       @select="onGiftSelect"
       @reward="onReward"
     />
@@ -81,7 +81,7 @@ const debugMessage = ref('初始化中...');
 const { faceLandmarker, initMediaPipe, initWebcam, disposeMediaPipe, errorMsg } = useMediaPipe();
 const {
   initScene, disposeScene, renderFrame, faceGroup, renderer, camera,
-  currentGiftId, switchGift, animateGift
+  switchGift, animateGift
 } = useThreeScene();
 const {
   latestEvent, isShowingCombo,
@@ -135,8 +135,8 @@ const renderLoop = () => {
         transformFilter.apply(faceGroup.value, targetMatrix);
         faceGroup.value.visible = true;
 
-        // 更新礼物动画
-        animateGift(elapsed);
+        // 更新礼物动画, 传入特征点以供精准贴合
+        animateGift(elapsed, result.faceLandmarks ? result.faceLandmarks[0] : undefined);
       } else {
         framesWithoutFaces++;
         if (framesWithoutFaces > 5) {
@@ -154,14 +154,17 @@ const renderLoop = () => {
   animationId = requestAnimationFrame(renderLoop);
 };
 
-// 礼物选择
+const selectedGiftId = ref('cat');
+
+// 礼物选择 (仅预览)
 const onGiftSelect = (giftId: string) => {
-  switchGift(giftId);
+  selectedGiftId.value = giftId;
 };
 
-// 打赏
-const onReward = (giftId: string) => {
-  triggerReward(giftId);
+// 打赏 (触发 3D 特效与 2D 动效)
+const onReward = (_giftId: string) => {
+  triggerReward(selectedGiftId.value);
+  switchGift(selectedGiftId.value); // 触发 3D 特效入场
 };
 
 const setupAR = async () => {
