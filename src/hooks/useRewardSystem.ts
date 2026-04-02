@@ -5,6 +5,7 @@ import { getGiftById } from '../utils/giftFactory';
 export interface RewardEvent {
   giftId: string;
   giftEmoji: string;
+  giftIcon?: string; // PNG 图标路径
   giftName: string;
   combo: number;
   timestamp: number;
@@ -43,19 +44,19 @@ export function useRewardSystem() {
     latestEvent.value = {
       giftId,
       giftEmoji: def.emoji,
+      giftIcon: def.icon,
       giftName: def.name,
       combo: comboCount.value,
       timestamp: Date.now(),
     };
 
     // 触发粒子爆炸
-    _fireConfetti(def.emoji);
+    _fireConfetti(def.color);
   };
 
   /** canvas-confetti 粒子爆炸 */
-  const _fireConfetti = (_emoji: string) => {
-    // 金色/粉色/红色粒子从底部中央爆发
-    const colors = ['#ffd700', '#ff69b4', '#ff4444', '#a855f7', '#fff'];
+  const _fireConfetti = (accentColor: string) => {
+    const colors = ['#ffd700', '#ff69b4', accentColor, '#a855f7', '#fff'];
 
     confetti({
       particleCount: 120,
@@ -81,17 +82,30 @@ export function useRewardSystem() {
     }, 200);
   };
 
-  /** 生成飘屏元素数据 */
-  const createFloatingItems = (giftEmoji: string, count: number = 6) => {
-    const items: { id: number; emoji: string; x: number; delay: number; duration: number; size: number }[] = [];
+  /** 生成飘屏元素数据（支持 PNG 图标） */
+  const createFloatingItems = (giftEmoji: string, giftIcon?: string, count: number = 8) => {
+    const items: {
+      id: number;
+      emoji: string;
+      icon?: string;
+      x: number;
+      delay: number;
+      duration: number;
+      size: number;
+      style: number;
+      swayAmount: number;
+    }[] = [];
     for (let i = 0; i < count; i++) {
       items.push({
-        id: Date.now() + i,
+        id: Date.now() + i + Math.random() * 1000,
         emoji: giftEmoji,
-        x: 5 + Math.random() * 90,    // 随机水平位置 5%~95%
-        delay: Math.random() * 0.5,    // 延迟 0~0.5s
-        duration: 2 + Math.random() * 2, // 持续 2~4s
-        size: 20 + Math.random() * 20,   // 字号 20~40px
+        icon: giftIcon,
+        x: 5 + Math.random() * 85,          // 水平 5%~90%
+        delay: Math.random() * 0.8,          // 延迟 0~0.8s
+        duration: 3 + Math.random() * 2.5,   // 持续 3~5.5s
+        size: giftIcon ? 32 + Math.random() * 24 : 24 + Math.random() * 20,  // 有图标时更大
+        style: Math.floor(Math.random() * 3), // 0/1/2 三种风格
+        swayAmount: 15 + Math.random() * 30,  // 摇摆幅度 15~45px
       });
     }
     return items;

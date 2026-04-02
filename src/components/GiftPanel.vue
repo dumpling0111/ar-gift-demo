@@ -20,7 +20,10 @@
             } : {}"
             @click="$emit('select', gift.id)"
           >
-            <div class="gift-emoji">{{ gift.emoji }}</div>
+            <div class="gift-icon">
+              <img v-if="gift.icon" :src="gift.icon" :alt="gift.name" class="gift-icon-img" />
+              <span v-else class="gift-emoji-text">{{ gift.emoji }}</span>
+            </div>
             <div class="gift-name">{{ gift.name }}</div>
             <div class="gift-price">{{ gift.price }} 💰</div>
           </div>
@@ -164,9 +167,24 @@ const onRewardClick = () => {
   transform: translateY(-2px);
 }
 
-.gift-emoji {
-  font-size: 28px;
+.gift-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-bottom: 4px;
+}
+
+.gift-icon-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.3));
+}
+
+.gift-emoji-text {
+  font-size: 28px;
 }
 
 .gift-name {

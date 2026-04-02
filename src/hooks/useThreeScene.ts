@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { getGiftById } from '../utils/giftFactory';
 import type { GiftDefinition } from '../utils/giftFactory';
 import { createMakeupMesh, createOcclusionMesh, createFaceFilterMesh, createCatEarSprites, updateMakeupMesh, updateCatEarSprites } from '../utils/faceMeshBuilder';
+import { FullscreenEffectPlayer } from '../utils/fullscreenEffect';
 
 export function useThreeScene() {
   const scene = shallowRef<THREE.Scene | null>(null);
@@ -39,6 +40,10 @@ export function useThreeScene() {
 
   // 内部存储：当前挂载的礼物 Group（在 faceGroup 内部）
   let giftGroupRef: THREE.Group | null = null;
+
+  // 全屏特效播放器
+  let fullscreenPlayer: FullscreenEffectPlayer | null = null;
+  const isFullscreenPlaying = ref(false);
 
   // 用于生命周期管理
   let giftStartTime = 0;
@@ -78,12 +83,21 @@ export function useThreeScene() {
     _occlusionMesh.visible = false;
     _scene.add(_occlusionMesh);
 
+    // 初始化全屏特效播放器
+    const _player = new FullscreenEffectPlayer(_scene);
+    _player.onComplete = () => {
+      isFullscreenPlaying.value = false;
+      currentGiftId.value = '';
+      currentGiftDef.value = null;
+    };
+
     scene.value = _scene;
     camera.value = _camera;
     renderer.value = _renderer;
     faceGroup.value = _faceGroup;
     makeupMesh.value = _makeupMesh;
     occlusionMesh.value = _occlusionMesh;
+    fullscreenPlayer = _player;
   };
 
   /** 动态设置口红透明度 */
@@ -143,34 +157,40 @@ export function useThreeScene() {
       occlusionMesh.value.visible = false;
     }
 
-    // 判断：这个礼物是 2D 面部滤镜还是 3D 模型？
-    const filterPath = FACE_FILTER_MAP[def.id];
-    if (filterPath) {
-      // ===== 2D 面部滤镜模式 (猫脸等) =====
-      // 加载脸部 UV 贴图（鼻子、胡须、腮红等贴合脸部的元素）
-      const filterMesh = createFaceFilterMesh(filterPath);
-      filterMesh.visible = true;
-      scene.value.add(filterMesh);
-      faceFilterMesh.value = filterMesh;
+    // 判断礼物类型：全屏特效 / 2D 面部滤镜 / 3D 挂脸模型
+    if (def.fullscreenEffectId && fullscreenPlayer) {
+      // ===== 全屏豪华特效模式 (跑车、火箭等) =====
+      fullscreenPlayer.play(def.fullscreenEffectId);
+      isFullscreenPlaying.value = true;
 
-      // 如果这个滤镜还需要耳朵 Sprite（超出脸部范围的元素）
-      const earConfig = CAT_EAR_MAP[def.id];
-      if (earConfig) {
-        const ears = createCatEarSprites(earConfig.left, earConfig.right);
-        scene.value.add(ears);
-        catEarGroup.value = ears;
-      }
     } else {
-      // ===== 3D 模型模式 (墨镜、皇冠等) =====
-      const newGroup = def.create();
-      newGroup.scale.set(0, 0, 0);
-      newGroup.userData.targetScale = 1;
-      faceGroup.value.add(newGroup);
-      giftGroupRef = newGroup;
+      const filterPath = FACE_FILTER_MAP[def.id];
+      if (filterPath) {
+        // ===== 2D 面部滤镜模式 (猫脸等) =====
+        const filterMesh = createFaceFilterMesh(filterPath);
+        filterMesh.visible = true;
+        scene.value.add(filterMesh);
+        faceFilterMesh.value = filterMesh;
 
-      // 需要遮挡的 3D 道具，激活遮挡网格
-      if (OCCLUSION_GIFTS.has(def.id) && occlusionMesh.value) {
-        occlusionMesh.value.visible = true;
+        // 如果这个滤镜还需要耳朵 Sprite
+        const earConfig = CAT_EAR_MAP[def.id];
+        if (earConfig) {
+          const ears = createCatEarSprites(earConfig.left, earConfig.right);
+          scene.value.add(ears);
+          catEarGroup.value = ears;
+        }
+      } else {
+        // ===== 3D 模型模式 (墨镜、皇冠等) =====
+        const newGroup = def.create();
+        newGroup.scale.set(0, 0, 0);
+        newGroup.userData.targetScale = 1;
+        faceGroup.value.add(newGroup);
+        giftGroupRef = newGroup;
+
+        // 需要遮挡的 3D 道具，激活遮挡网格
+        if (OCCLUSION_GIFTS.has(def.id) && occlusionMesh.value) {
+          occlusionMesh.value.visible = true;
+        }
       }
     }
 
@@ -236,7 +256,12 @@ export function useThreeScene() {
       updateCatEarSprites(catEarGroup.value, landmarks, videoWidth, videoHeight);
     }
 
-    // 5. 处理挂载特效（3D 物品进场/出场）
+    // 5. 更新全屏特效（跑车等）
+    if (fullscreenPlayer) {
+      fullscreenPlayer.update();
+    }
+
+    // 6. 处理挂载特效（3D 物品进场/出场）
     if (giftGroupRef || faceFilterMesh.value) {
       const currentAbsoluteTime = performance.now() / 1000;
       const elapsedSinceMount = currentAbsoluteTime - giftStartTime;
@@ -286,6 +311,10 @@ export function useThreeScene() {
   };
 
   const disposeScene = () => {
+    if (fullscreenPlayer) {
+      fullscreenPlayer.stop();
+      fullscreenPlayer = null;
+    }
     if (renderer.value) {
       if (scene.value && scene.value.background instanceof THREE.Texture) {
         scene.value.background.dispose();
@@ -309,5 +338,6 @@ export function useThreeScene() {
     initScene, disposeScene, renderFrame,
     faceGroup, camera, renderer, makeupMesh, setLipstickAlpha,
     currentGiftId, switchGift, animateGift,
+    isFullscreenPlaying,
   };
 }

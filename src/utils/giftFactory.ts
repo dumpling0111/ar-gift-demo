@@ -5,10 +5,14 @@ export interface GiftDefinition {
   id: string;
   name: string;
   emoji: string;
+  /** 图标路径（可选，优先于 emoji 展示） */
+  icon?: string;
   price: number;
   color: string; // CSS color for UI highlight
   create: () => THREE.Group;
   animate?: (group: THREE.Group, dt: number, landmarks?: any) => void;
+  /** 全屏特效ID — 如果设置，礼物将使用全屏飞过动画而非人脸挂载 */
+  fullscreenEffectId?: string;
 }
 
 // 全局唯一的 Loader
@@ -701,6 +705,34 @@ function createNeonSunglasses(): THREE.Group {
 }
 
 /* ═══════════════════════════════════════
+   11. 3D 棒棒糖 (GLB) — 嘴边摆动
+   ═══════════════════════════════════════ */
+function createGLBLollipop(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'lollipop-group';
+
+  const lollipopGroup = new THREE.Group();
+  lollipopGroup.name = 'lollipop-model';
+  g.add(lollipopGroup);
+
+  // 异步加载 GLB 模型
+  loadGLTFModel(import.meta.env.BASE_URL + 'models/lollipop.glb', lollipopGroup, 10, (model) => {
+    // 确保材质双面渲染
+    model.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mat = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
+        if (mat) {
+          mat.side = THREE.DoubleSide;
+          mat.needsUpdate = true;
+        }
+      }
+    });
+  });
+
+  return g;
+}
+
+/* ═══════════════════════════════════════
    注册表
    ═══════════════════════════════════════ */
 export const GIFT_LIST: GiftDefinition[] = [
@@ -709,6 +741,7 @@ export const GIFT_LIST: GiftDefinition[] = [
     name: '萌猫',
     emoji: '🐱',
     price: 99,
+    icon: `${import.meta.env.BASE_URL}icons/cat.png`,
     color: '#ffb6c1',
     create: createCatFace,
     animate: (g, _dt, landmarks) => {
@@ -747,6 +780,7 @@ export const GIFT_LIST: GiftDefinition[] = [
     id: 'sunglasses',
     name: '墨镜',
     emoji: '🕶️',
+    icon: `${import.meta.env.BASE_URL}icons/sunglass.png`,
     price: 199,
     color: '#00e5ff',
     create: createNeonSunglasses,
@@ -759,37 +793,92 @@ export const GIFT_LIST: GiftDefinition[] = [
       }
     },
   },
+  /* ═══════════════════════════════════════
+     豪华全屏礼物（不挂脸，飞过屏幕）
+     ═══════════════════════════════════════ */
+  {
+    id: 'sports_car',
+    name: '超级跑车',
+    emoji: '🏎️',
+    price: 1314,
+    icon: `${import.meta.env.BASE_URL}icons/car.png`,
+    color: '#ff2244',
+    fullscreenEffectId: 'sports_car',
+    create: () => new THREE.Group(), // 全屏特效不需要挂脸，空占位
+  },
   {
     id: 'lollipop',
     name: '棒棒糖',
     emoji: '🍭',
+    icon: `${import.meta.env.BASE_URL}icons/lollipop.png`,
     price: 9,
     color: '#ff69b4',
-    create: createLollipop,
-    animate: (g, dt) => {
-      g.rotation.y += 0.018;
-      animateSparkles(g, dt);
+    create: createGLBLollipop,
+    animate: (g, dt, landmarks) => {
+      const lollipop = g.getObjectByName('lollipop-model');
+      if (!lollipop) return;
+
+      if (landmarks) {
+        // MediaPipe 嘴巴关键点:
+        // 13 = 上嘴唇中心, 14 = 下嘴唇中心
+        // 61 = 嘴角左, 291 = 嘴角右
+        // 4 = 鼻尖 (参考中心)
+        const mouthCenter = landmarks[14]; // 下唇
+        const noseTip = landmarks[4];
+        const mouthRight = landmarks[291]; // 右嘴角
+
+        if (mouthCenter && noseTip && mouthRight) {
+          // 计算嘴巴相对于鼻尖的偏移
+          const mouthOffsetX = (mouthRight.x - noseTip.x) * 40;
+          const mouthOffsetY = (noseTip.y - mouthCenter.y) * 40;
+
+          // 棒棒糖基础位置：嘴巴旁边
+          const baseX = mouthOffsetX + 5;
+          const baseY = -mouthOffsetY - 15;
+          const baseZ = 6;
+
+          // "舔一口"动画：周期性摆动
+          const lickCycle = dt * 1.8;
+          const lickPhase = Math.sin(lickCycle);
+          const lickSwing = lickPhase * 0.5;
+          const approachOffset = (lickPhase + 1) * 0.5 * 1.5;
+
+          lollipop.position.set(
+            baseX - approachOffset * 0.8,
+            baseY + Math.sin(dt * 0.8) * 0.3,
+            baseZ - approachOffset * 0.3,
+          );
+
+          // 倾斜指向嘴巴 + 摆动
+          lollipop.rotation.z = -0.6 + lickSwing * 0.4;
+          lollipop.rotation.x = 0.2;
+          lollipop.rotation.y = dt * 0.3;
+        }
+      } else {
+        lollipop.rotation.y += 0.02;
+      }
     },
   },
-  {
-    id: 'wand',
-    name: '仙女棒',
-    emoji: '⭐',
-    price: 19,
-    color: '#ffeb3b',
-    create: createMagicWand,
-    animate: (g, dt) => {
-      g.rotation.y += 0.015;
-      // 星星脉动
-      const starScale = 1 + Math.sin(dt * 4) * 0.08;
-      g.scale.set(0.6 * starScale, 0.6 * starScale, 0.6 * starScale);
-      animateSparkles(g, dt);
-    },
-  },
+  // {
+  //   id: 'wand',
+  //   name: '仙女棒',
+  //   emoji: '⭐',
+  //   price: 19,
+  //   color: '#ffeb3b',
+  //   create: createMagicWand,
+  //   animate: (g, dt) => {
+  //     g.rotation.y += 0.015;
+  //     // 星星脉动
+  //     const starScale = 1 + Math.sin(dt * 4) * 0.08;
+  //     g.scale.set(0.6 * starScale, 0.6 * starScale, 0.6 * starScale);
+  //     animateSparkles(g, dt);
+  //   },
+  // },
   {
     id: 'heart',
     name: '霓虹爱心',
     emoji: '💖',
+    icon: `${import.meta.env.BASE_URL}icons/heart-balloon.png`,
     price: 99,
     color: '#ff1744',
     create: createNeonHeart,
@@ -805,6 +894,7 @@ export const GIFT_LIST: GiftDefinition[] = [
     id: 'crown',
     name: '皇冠',
     emoji: '👑',
+    icon: `${import.meta.env.BASE_URL}icons/crown.png`,
     price: 199,
     color: '#ffd700',
     create: createCrown,
@@ -838,49 +928,40 @@ export const GIFT_LIST: GiftDefinition[] = [
       animateSparkles(g, dt);
     },
   },
-  {
-    id: 'disco',
-    name: 'DISCO',
-    emoji: '🪩',
-    price: 299,
-    color: '#e040fb',
-    create: createDiscoBall,
-    animate: (g, dt) => {
-      g.rotation.y += 0.025;
-      // 面片闪烁
-      g.children.forEach(child => {
-        if (child.name === 'facet') {
-          const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
-          mat.opacity = 0.4 + 0.6 * Math.abs(Math.sin(dt * 3 + child.position.x + child.position.z));
-        }
-      });
-      animateSparkles(g, dt);
-    },
-  },
+  // {
+  //   id: 'disco',
+  //   name: 'DISCO',
+  //   emoji: '🪩',
+  //   price: 299,
+  //   color: '#e040fb',
+  //   create: createDiscoBall,
+  //   animate: (g, dt) => {
+  //     g.rotation.y += 0.025;
+  //     // 面片闪烁
+  //     g.children.forEach(child => {
+  //       if (child.name === 'facet') {
+  //         const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+  //         mat.opacity = 0.4 + 0.6 * Math.abs(Math.sin(dt * 3 + child.position.x + child.position.z));
+  //       }
+  //     });
+  //     animateSparkles(g, dt);
+  //   },
+  // },
   {
     id: 'balloon',
     name: '热气球',
     emoji: '🎈',
+    icon: `${import.meta.env.BASE_URL}icons/hot-air-balloon.png`,
     price: 520,
     color: '#ff9100',
-    create: createHotAirBalloon,
-    animate: (g, dt) => {
-      g.rotation.y += 0.008;
-      // 浮动
-      g.position.y = 10 + Math.sin(dt * 1.5) * 1.5;
-      // 火焰闪烁
-      const flame = g.getObjectByName('balloon-flame');
-      if (flame) {
-        const s = 0.8 + Math.sin(dt * 12) * 0.3;
-        flame.scale.set(s, 1 + Math.sin(dt * 8) * 0.2, s);
-      }
-      animateSparkles(g, dt);
-    },
+    fullscreenEffectId: 'balloon',
+    create: () => new THREE.Group(), // 全屏特效，空占位
   },
   {
     id: 'bunny',
     name: '兔兔亲亲',
     emoji: '🐰',
+    icon: `${import.meta.env.BASE_URL}icons/bunny.png`,
     price: 20,
     color: '#ff69b4',
     create: createBunny,
@@ -889,7 +970,8 @@ export const GIFT_LIST: GiftDefinition[] = [
       g.rotation.z = Math.sin(dt * 1.5) * 0.05;
       animateSparkles(g, dt);
     },
-  }
+  },
+
 ];
 
 export function getGiftById(id: string): GiftDefinition | undefined {

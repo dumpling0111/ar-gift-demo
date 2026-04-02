@@ -16,12 +16,12 @@
     <div class="actions">
       <!-- 礼物按钮 -->
       <button class="action-btn" @click="emit('open-gift-panel')">
-        <span class="icon">🎁</span>
+        <img :src="`${baseUrl}icons/gift-box.png`" alt="礼物" class="btn-icon" />
       </button>
       
       <!-- 美颜按钮 (移动到这里也挺合适，或者保持在侧边) -->
       <button class="action-btn" @click="emit('open-beauty-panel')">
-        <span class="icon">✨</span>
+        <img :src="`${baseUrl}icons/stars.png`" alt="美颜" class="btn-icon" />
       </button>
     </div>
   </div>
@@ -32,6 +32,7 @@ import { ref } from 'vue';
 
 const emit = defineEmits(['send-comment', 'open-gift-panel', 'open-beauty-panel']);
 const inputText = ref('');
+const baseUrl = import.meta.env.BASE_URL;
 
 const sendComment = () => {
   if (inputText.value.trim()) {
@@ -127,5 +128,11 @@ const sendComment = () => {
 
 .icon {
   font-size: 20px;
+}
+
+.btn-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
 }
 </style>

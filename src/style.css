@@ -73,11 +73,6 @@ html.dark .beauty-slider .el-slider__bar {
   50% { box-shadow: 0 0 20px var(--ar-accent-glow), 0 0 40px var(--ar-accent-glow); }
 }
 
-@keyframes float-up {
-  0%   { transform: translateY(0) scale(1); opacity: 1; }
-  80%  { opacity: 1; }
-  100% { transform: translateY(-85vh) scale(1.4); opacity: 0; }
-}
 
 @keyframes slide-in-left {
   0%   { transform: translateX(-120%); opacity: 0; }
