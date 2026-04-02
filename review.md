@@ -60,3 +60,85 @@
 > **后续优化建议**:
 > 1. 可以增加对多个礼物的切换功能。
 > 2. 进一步精修 `giftGroup.position.y` 以适应不同脸型和发际线高度。
+
+
+当年在 `ar-gift-demo` 中解决 iOS Safari 黑屏和摄像头权限/渲染问题的核心代码主要分布在两处。
+
+这是由 iOS Safari 对网页视频流的严格限制造成的。如果在 iOS 上隐藏了 `<video>` 元素（例如使用 `display: none`）或者没有使用正确的内联播放标签，iOS 就会暂停视频底层的渲染及逐帧分析，导致基于视频流的 WebAR (如 MediaPipe 或 Three.js 贴图) 最终只能拿到黑屏且没有任何面部追踪数据。
+
+相关的核心代码分别在这里：
+
+### 1. `ARScene.vue` 中的 Vue 模板和 CSSHack
+这是问题的关键破局点。绝对不能把承载原始流的 `<video>` 设为 `display: none`。
+
+在 `d:\vibe\ar-gift-demo\src\components\ARScene.vue` 文件中，为视频元素指定了特定的属性，并在 CSS 中作了微弱的透明度渲染。
+**Line 4-11:**
+```html
+    <!-- 隐藏 video (用于 MediaPipe 输入 + 美颜纹理源) -->
+    <video
+      ref="videoRef"
+      class="hidden-video"
+      playsinline          <!-- 关键：禁止 iOS 默认的全屏播放 -->
+      webkit-playsinline   <!-- 关键：兼容老版 iOS -->
+      autoplay
+      muted                <!-- 关键：iOS 强制要求视频静音才会允许 autoplay -->
+    ></video>
+```
+
+**Line 226-236:** (核心 Hack 手段)
+```css
+.hidden-video {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.001; /* 核心重点: 必须保留这微小的可见性以强迫 iOS 的硬件管道持续输出视频帧 */
+  pointer-events: none;
+  z-index: -1;
+  transform: scaleX(-1); /* mirror */
+}
+```
+
+### 2. `useMediaPipe.ts` 中的异步播放检测
+为了防止 iOS 的权限拦截器（即便加了 `autoplay` 也可能会遇到用户没交互就不让播放的问题），在代码中通过监听加载元数据回调并抓取 `play()` Promise 的报错来强行推进流程，防止应用在未加载完毕时死锁。
+
+在 `d:\vibe\ar-gift-demo\src\hooks\useMediaPipe.ts` 文件中：
+**Line 54-65:**
+```typescript
+      await new Promise((resolve) => {
+        videoElement.onloadedmetadata = () => {
+          const playPromise = videoElement.play();
+          if (playPromise !== undefined) {
+             // 必须要 catch 一下防止 iOS 由于未交互弹窗等拦截引发整个 Promise 层崩溃
+            playPromise.catch((e) => {
+              console.warn("Video play prevented by browser:", e);
+            });
+          }
+          isWebcamReady.value = true;
+          resolve(true); 
+        };
+      });
+```
+
+正是因为这三个条件结合（`playsinline` 防止全屏、`opacity: 0.001` 防止 iOS 渲染管线切断、对 `play()` 的容错处理），才彻底解决了 iOS 手机拉起 WebAR 时常常出现的模型假死与黑屏问题。
+
+---
+
+## 5. MediaPipe 到 Three.js 核心空间矩阵映射原理 (面试重点)
+
+本项目的一个核心难点是如何将 MediaPipe 识别到的人脸数据，转换并映射到 Three.js 的 3D 空间坐标系中。在实现上，我们没有使用笨方法（通过计算两眼和鼻尖来推导旋转角度），而是直接利用了 MediaPipe 底层的姿态估计算法：
+
+### 1. 开启官方矩阵数据导出，避免重复造轮子
+在初始化 MediaPipe FaceLandmarker 时，除了默认的 `outputFaceBlendshapes` 外，还特意开启了 `outputFacialTransformationMatrixes: true`。这样 MediaPipe 在每一帧会自动提供一个包含人脸三维空间位置关系的重构的 4x4 几何变换矩阵 (Transformation Matrix)。
+
+### 2.跨引擎的矩阵数据格式转换
+MediaPipe 给过来的矩阵是一个长度为 16 的一维数组（`rawMatrix`）。由于 MediaPipe 与 Three.js 在处理矩阵时，采用的都是列主序（Column-Major）存放规则。因此直接使用 `new THREE.Matrix4().fromArray(rawMatrix)` 将其无损转化为 Three.js 可识别的 3D 原生矩阵对象。
+
+### 3. 矩阵拆解 (Decompose) 与防抖抗锯齿 (EMA 滤波)
+实际开发中摄像头底层识别会有微小浮动，直接套用矩阵会导致模型“抽搐、发抖”。因此通过自定义的 `EMAFilter` (指数移动平均滤波器) 进行处理：
+* **分解 (Decompose)**：调用 `matrix.decompose()` 方法，从 4x4 变换矩阵中剥离出 `Vector3` (位移)、`Quaternion` (四元数旋转) 和 `Vector3` (缩放)。
+* **插值平滑**：针对位移和缩放，使用 `lerp` (线性插值) 和上一帧的数据进行缓慢融合；针对旋转姿态（四元数），使用 `slerp` (球面线性插值) 算法进行平滑。
+
+### 4. 数据重组与赋值
+经过 EMA 滤波平滑过滤后，拿到了极度稳定的 `Position`、`Quaternion` 和 `Scale`，最后再将它们 `copy` 给专门用于挂载 3D 礼物的虚拟节点对象（`faceGroup`）。这样挂载在下方的 3D 模型便能完美、丝滑地随着用户的头部运动而渲染了。

@@ -8,6 +8,7 @@ import { ref, reactive } from 'vue';
 export interface BeautyParams {
   whitening: number;  // 0~100
   smoothing: number;  // 0~100
+  lipstick: number;   // 0~100 
 }
 
 export function useBeautyFilter() {
@@ -15,6 +16,7 @@ export function useBeautyFilter() {
   const params = reactive<BeautyParams>({
     whitening: 0,
     smoothing: 0,
+    lipstick: 0,
   });
 
   let gl: WebGL2RenderingContext | null = null;
@@ -208,6 +210,7 @@ export function useBeautyFilter() {
   const resetParams = () => {
     params.whitening = 0;
     params.smoothing = 0;
+    params.lipstick = 0;
   };
 
   const disposeBeautyFilter = () => {

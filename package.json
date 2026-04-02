@@ -10,6 +10,10 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.34",
+    "@tensorflow-models/face-landmarks-detection": "^1.0.6",
+    "@tensorflow-models/facemesh": "0.0.5",
+    "@tensorflow/tfjs-converter": "^4.22.0",
+    "@tensorflow/tfjs-core": "^4.22.0",
     "@types/three": "^0.183.1",
     "canvas-confetti": "^1.9.4",
     "element-plus": "^2.13.6",

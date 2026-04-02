@@ -1,20 +1,57 @@
 <template>
   <div class="ar-container">
     <!-- 隐藏 video (用于 MediaPipe 输入 + 美颜纹理源) -->
-    <video
-      ref="videoRef"
-      class="hidden-video"
-      playsinline
-      webkit-playsinline
-      autoplay
-      muted
-    ></video>
+    <video ref="videoRef" class="hidden-video" playsinline webkit-playsinline autoplay muted></video>
 
     <!-- 美颜渲染输出的 Canvas 背景 -->
     <canvas ref="beautyCanvasRef" class="bg-canvas"></canvas>
 
     <!-- Three.js WebGL 渲染层 -->
     <canvas ref="canvasRef" class="ar-canvas"></canvas>
+
+    <!-- UI 层: 纯净直播间布局 -->
+    <div class="live-ui-overlay" v-show="isEverythingReady">
+      
+      <LiveHUD />
+
+      <!-- 打赏特效动效层 (全屏展示文字) -->
+      <RewardEffects
+        :latest-event="latestEvent"
+        :is-showing-combo="isShowingCombo"
+        :create-floating-items="createFloatingItems"
+      />
+
+      <ChatRoom ref="chatRoomRef" :messages="chatMessages" />
+
+      <!-- 右侧浮窗组件 -->
+      <BeautyPanel
+        v-model:visible="isBeautyPanelVisible"
+        :params="beautyParams"
+        :enabled="beautyEnabled"
+        @update:enabled="beautyEnabled = $event"
+        @reset="resetBeautyParams"
+      />
+
+      <!-- 底部工具栏 -->
+      <BottomBar 
+        @send-comment="onSendComment"
+        @open-gift-panel="isGiftPanelVisible = true"
+        @open-beauty-panel="isBeautyPanelVisible = !isBeautyPanelVisible"
+      />
+
+      <!-- 礼物面板弹窗 -->
+      <GiftPanel 
+        v-model:visible="isGiftPanelVisible"
+        :current-gift-id="selectedGiftId"
+        @select="selectedGiftId = $event"
+        @reward="onReward"
+      />
+
+      <!-- 调试信息 -->
+      <div v-show="debugMessage" class="debug-badge">
+        {{ debugMessage }}
+      </div>
+    </div>
 
     <!-- 加载状态提示 -->
     <Transition name="fade">
@@ -26,34 +63,6 @@
       </div>
     </Transition>
 
-    <!-- 调试信息徽章（右上角小型） -->
-    <Transition name="fade">
-      <div v-show="debugMessage && isEverythingReady" class="debug-badge">
-        {{ debugMessage }}
-      </div>
-    </Transition>
-
-    <!-- 打赏动效层 -->
-    <RewardEffects
-      :latest-event="latestEvent"
-      :is-showing-combo="isShowingCombo"
-      :create-floating-items="createFloatingItems"
-    />
-
-    <!-- 美颜控制面板 -->
-    <BeautyPanel
-      :params="beautyParams"
-      :enabled="beautyEnabled"
-      @update:enabled="beautyEnabled = $event"
-      @reset="resetBeautyParams"
-    />
-
-    <!-- 底部礼物工具栏 -->
-    <GiftToolbar
-      :current-gift-id="selectedGiftId"
-      @select="onGiftSelect"
-      @reward="onReward"
-    />
   </div>
 </template>
 
@@ -65,9 +74,15 @@ import { useRewardSystem } from '../hooks/useRewardSystem';
 import { useBeautyFilter } from '../hooks/useBeautyFilter';
 import { getThreeMatrixFromMediaPipe } from '../utils/transform';
 import { EMAFilter } from '../utils/filter';
-import GiftToolbar from './GiftToolbar.vue';
+
+import LiveHUD from './LiveHUD.vue';
+import ChatRoom from './ChatRoom.vue';
+import BottomBar from './BottomBar.vue';
+import GiftPanel from './GiftPanel.vue';
 import RewardEffects from './RewardEffects.vue';
 import BeautyPanel from './BeautyPanel.vue';
+
+import type { ChatMessage } from './ChatRoom.vue';
 
 const videoRef = ref<HTMLVideoElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -77,11 +92,28 @@ const loadingText = ref('加载 AI 模型中 (预计几秒钟)...');
 const isEverythingReady = ref(false);
 const debugMessage = ref('初始化中...');
 
+// 聊天记录模拟数据（便于后端接管）
+const chatRoomRef = ref<InstanceType<typeof ChatRoom> | null>(null);
+const chatMessages = ref<ChatMessage[]>([
+  { user: '系统', text: '欢迎来到 AR 直播间！' },
+  { user: '小迷弟', text: '哇塞特效好酷！' }
+]);
+
+const onSendComment = (text: string) => {
+  chatMessages.value.push({ user: '我', text });
+  chatRoomRef.value?.scrollToBottom();
+};
+
+// UI 状态
+const isGiftPanelVisible = ref(false);
+const isBeautyPanelVisible = ref(false);
+const selectedGiftId = ref('cat');
+
 // Hooks
 const { faceLandmarker, initMediaPipe, initWebcam, disposeMediaPipe, errorMsg } = useMediaPipe();
 const {
   initScene, disposeScene, renderFrame, faceGroup, renderer, camera,
-  switchGift, animateGift
+  switchGift, animateGift, setLipstickAlpha
 } = useThreeScene();
 const {
   latestEvent, isShowingCombo,
@@ -93,7 +125,6 @@ const {
   resetParams: resetBeautyParams, disposeBeautyFilter,
 } = useBeautyFilter();
 
-// 同步 error 信息
 watch(errorMsg, (msg) => { if (msg) debugMessage.value = msg; });
 
 let animationId = 0;
@@ -113,30 +144,31 @@ const renderLoop = () => {
 
   const now = performance.now();
   if (startTime === 0) startTime = now;
-  const elapsed = (now - startTime) / 1000; // seconds
+  const elapsed = (now - startTime) / 1000;
 
   try {
     const video = videoRef.value;
-
-    // 美颜渲染: 每帧将 video 根据美颜参数渲染到 beautyCanvas
     renderBeautyFrame(video);
 
     if (video.currentTime !== lastVideoTime) {
       lastVideoTime = video.currentTime;
-
       const result = faceLandmarker.value.detectForVideo(video, now);
 
       if (result && result.facialTransformationMatrixes && result.facialTransformationMatrixes.length > 0) {
         framesWithoutFaces = 0;
-        debugMessage.value = '✅ 追踪成功!';
+        debugMessage.value = '✅ 追踪成功';
         const rawMatrix = result.facialTransformationMatrixes[0].data;
         const targetMatrix = getThreeMatrixFromMediaPipe(rawMatrix);
 
         transformFilter.apply(faceGroup.value, targetMatrix);
         faceGroup.value.visible = true;
 
-        // 更新礼物动画, 传入特征点以供精准贴合
-        animateGift(elapsed, result.faceLandmarks ? result.faceLandmarks[0] : undefined);
+        animateGift(
+          elapsed, 
+          result.faceLandmarks ? result.faceLandmarks[0] : undefined,
+          video.videoWidth,
+          video.videoHeight
+        );
       } else {
         framesWithoutFaces++;
         if (framesWithoutFaces > 5) {
@@ -146,7 +178,7 @@ const renderLoop = () => {
       }
     }
   } catch (err: any) {
-    debugMessage.value = '渲染循环崩溃: ' + (err.message || err);
+    debugMessage.value = '渲染循崩溃: ' + (err.message || err);
     return;
   }
 
@@ -154,17 +186,14 @@ const renderLoop = () => {
   animationId = requestAnimationFrame(renderLoop);
 };
 
-const selectedGiftId = ref('cat');
-
-// 礼物选择 (仅预览)
-const onGiftSelect = (giftId: string) => {
-  selectedGiftId.value = giftId;
-};
-
-// 打赏 (触发 3D 特效与 2D 动效)
-const onReward = (_giftId: string) => {
-  triggerReward(selectedGiftId.value);
-  switchGift(selectedGiftId.value); // 触发 3D 特效入场
+const onReward = (giftId: string) => {
+  isGiftPanelVisible.value = false;
+  triggerReward(giftId);
+  switchGift(giftId);
+  
+  // 模拟发送打赏消息
+  chatMessages.value.push({ user: '我', text: `打赏了礼物 🎁` });
+  chatRoomRef.value?.scrollToBottom();
 };
 
 const setupAR = async () => {
@@ -183,12 +212,22 @@ const setupAR = async () => {
     initScene(canvasRef.value);
   }
 
-  // 初始化美颜 WebGL 管线
   if (beautyCanvasRef.value) {
     initBeautyFilter(beautyCanvasRef.value);
   }
 
   isEverythingReady.value = true;
+  
+  // 监听口红参数变化 (0-100 映射到 0-0.6)
+  watch(() => beautyParams.lipstick, (val) => {
+    const alpha = (val / 100) * 0.6;
+    setLipstickAlpha(beautyEnabled.value ? alpha : 0);
+  });
+  watch(beautyEnabled, (enabled) => {
+    const alpha = (beautyParams.lipstick / 100) * 0.6;
+    setLipstickAlpha(enabled ? alpha : 0);
+  });
+
   renderLoop();
 };
 
@@ -229,10 +268,10 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.001; /* Minimal opacity keeps iOS rendering pipeline active */
+  opacity: 0.001; 
   pointer-events: none;
   z-index: -1;
-  transform: scaleX(-1); /* mirror */
+  transform: scaleX(-1);
 }
 
 .bg-canvas {
@@ -257,12 +296,23 @@ onBeforeUnmount(() => {
   transform: scaleX(-1);
 }
 
-/* ─── Loading ─── */
+.live-ui-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none; 
+}
+
+/* 需要接收交互的子组件必须恢复 pointer-events */
+.live-ui-overlay > * {
+  pointer-events: auto;
+}
+
 .overlay-loading {
   position: absolute;
   inset: 0;
   z-index: 9999;
-  background: linear-gradient(135deg, #0a0a1a 0%, #1a0a2e 50%, #0a0a1a 100%);
+  background: #0a0a0f;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -272,16 +322,16 @@ onBeforeUnmount(() => {
 
 .loader-ring {
   position: relative;
-  width: 56px;
-  height: 56px;
-  margin-bottom: 24px;
+  width: 50px;
+  height: 50px;
+  margin-bottom: 20px;
 }
 
 .spinner {
-  width: 56px;
-  height: 56px;
-  border: 3px solid rgba(168, 85, 247, 0.15);
-  border-top: 3px solid #a855f7;
+  width: 50px;
+  height: 50px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top: 3px solid var(--ar-accent, #FE2C55);
   border-radius: 50%;
   animation: spin 1s linear infinite;
 }
@@ -292,31 +342,25 @@ onBeforeUnmount(() => {
 }
 
 .loading-text {
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 14px;
   color: rgba(255, 255, 255, 0.8);
-  animation: fade-in 0.6s ease-out;
 }
 
-/* ─── Debug Badge ─── */
 .debug-badge {
   position: fixed;
-  top: 12px;
-  right: 12px;
-  background: rgba(15, 15, 25, 0.7);
+  top: max(env(safe-area-inset-top), 16px);
+  right: 16px;
+  background: rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   color: rgba(255, 255, 255, 0.7);
-  padding: 6px 12px;
-  border-radius: 8px;
+  padding: 4px 10px;
+  border-radius: 6px;
   z-index: 800;
-  font-size: 12px;
+  font-size: 10px;
   font-family: monospace;
   pointer-events: none;
-  border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-/* ─── Transitions ─── */
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.4s ease;

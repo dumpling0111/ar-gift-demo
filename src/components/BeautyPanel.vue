@@ -1,28 +1,19 @@
 <template>
-  <div class="beauty-toggle-area">
-    <!-- 展开/收起按钮 -->
-    <el-tooltip content="美颜参数" placement="left" effect="dark">
-      <button class="beauty-trigger" @click="panelOpen = !panelOpen">
-        ✨
-      </button>
-    </el-tooltip>
-  </div>
-
-  <!-- 美颜面板 -->
-  <Transition name="beauty-panel">
-    <div v-show="panelOpen" class="beauty-panel glass-panel">
+  <Transition name="fade-scale">
+    <div v-show="visible" class="beauty-panel glass-panel">
       <div class="beauty-header">
-        <span class="beauty-title">✨ 美颜</span>
-        <el-switch
-          v-model="enabled"
-          size="small"
-          active-text=""
-          inactive-text=""
-          style="--el-switch-on-color: #a855f7;"
-        />
+        <span class="beauty-title">✨ 美颜设置</span>
+        <div class="header-actions">
+          <el-switch
+            v-model="enabled"
+            size="small"
+            style="--el-switch-on-color: var(--ar-accent, #a855f7);"
+          />
+          <button class="close-btn" @click="emit('update:visible', false)">✕</button>
+        </div>
       </div>
 
-      <div class="beauty-sliders">
+      <div class="beauty-sliders" :class="{ 'disabled-view': !enabled }">
         <div class="slider-row">
           <span class="slider-icon">🌟</span>
           <span class="slider-label">美白</span>
@@ -51,118 +42,68 @@
           <span class="slider-value">{{ params.smoothing }}</span>
         </div>
 
-        <!-- Phase 2 占位 -->
-        <div class="slider-row disabled-hint">
-          <span class="slider-icon">💎</span>
-          <span class="slider-label">瘦脸</span>
+        <div class="slider-row">
+          <span class="slider-icon">💄</span>
+          <span class="slider-label">口红</span>
           <el-slider
-            :model-value="0"
+            v-model="params.lipstick"
             :min="0"
             :max="100"
-            disabled
+            :disabled="!enabled"
             class="beauty-slider"
             size="small"
           />
-          <span class="slider-value coming-soon">Soon</span>
+          <span class="slider-value">{{ params.lipstick }}</span>
         </div>
 
         <div class="slider-row disabled-hint">
           <span class="slider-icon">👁️</span>
-          <span class="slider-label">大眼</span>
-          <el-slider
-            :model-value="0"
-            :min="0"
-            :max="100"
-            disabled
-            class="beauty-slider"
-            size="small"
-          />
-          <span class="slider-value coming-soon">Soon</span>
+          <span class="slider-label">大眼/瘦脸</span>
+          <el-slider :model-value="0" :min="0" :max="100" disabled class="beauty-slider" size="small" />
+          <span class="slider-value coming-soon">Warp</span>
         </div>
       </div>
 
-      <el-button
-        size="small"
-        @click="resetParams"
-        class="reset-btn"
-      >
-        🔄 重置
+      <el-button size="small" @click="emit('reset')" class="reset-btn">
+        🔄 重置参数
       </el-button>
     </div>
   </Transition>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import type { BeautyParams } from '../hooks/useBeautyFilter';
 
-const panelOpen = ref(false);
-
 const props = defineProps<{
+  visible: boolean;
   params: BeautyParams;
   enabled: boolean;
 }>();
 
 const emit = defineEmits<{
+  (e: 'update:visible', val: boolean): void;
   (e: 'update:enabled', val: boolean): void;
-  (e: 'update:params', val: BeautyParams): void;
   (e: 'reset'): void;
 }>();
 
-// 用 v-model 双向绑定
 const enabled = ref(props.enabled);
-import { watch } from 'vue';
 watch(enabled, v => emit('update:enabled', v));
 watch(() => props.enabled, v => { enabled.value = v; });
 
-const params = props.params; // reactive 对象，直接修改即可
-
-const resetParams = () => {
-  emit('reset');
-};
+const params = props.params; 
 </script>
 
 <style scoped>
-.beauty-toggle-area {
-  position: fixed;
-  right: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 1001;
-}
-
-.beauty-trigger {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--ar-glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--ar-glass-border);
-  color: #fff;
-  font-size: 20px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.3s ease;
-}
-
-.beauty-trigger:hover {
-  background: rgba(168, 85, 247, 0.2);
-  box-shadow: 0 0 16px var(--ar-accent-glow);
-  transform: scale(1.1);
-}
-
 .beauty-panel {
-  position: fixed;
+  position: absolute;
+  bottom: 80px; /* 位于底部栏上方 */
   right: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 1000;
-  width: 280px;
-  padding: 18px;
-  margin-right: 56px;
+  width: 260px;
+  padding: 16px;
+  z-index: 1500;
+  background: rgba(20, 20, 25, 0.85); /* 深色高级感 */
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .beauty-header {
@@ -173,15 +114,36 @@ const resetParams = () => {
 }
 
 .beauty-title {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: #fff;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.disabled-view {
+  opacity: 0.5;
+  pointer-events: none;
+  filter: grayscale(0.5);
 }
 
 .beauty-sliders {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  transition: all 0.3s;
 }
 
 .slider-row {
@@ -192,17 +154,15 @@ const resetParams = () => {
 
 .slider-icon {
   font-size: 16px;
-  flex-shrink: 0;
-  width: 22px;
+  width: 20px;
   text-align: center;
 }
 
 .slider-label {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.85);
-  width: 32px;
-  flex-shrink: 0;
+  width: 28px;
 }
 
 .beauty-slider {
@@ -210,17 +170,16 @@ const resetParams = () => {
 }
 
 .slider-value {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--ar-accent);
-  width: 32px;
+  color: var(--ar-accent, #a855f7);
+  width: 24px;
   text-align: right;
-  flex-shrink: 0;
 }
 
 .coming-soon {
   color: rgba(255, 255, 255, 0.3);
-  font-size: 10px;
+  font-size: 9px;
   font-style: italic;
 }
 
@@ -231,26 +190,22 @@ const resetParams = () => {
 .reset-btn {
   margin-top: 16px;
   width: 100%;
-  --el-button-bg-color: rgba(255, 255, 255, 0.06);
-  --el-button-border-color: rgba(255, 255, 255, 0.08);
-  --el-button-hover-bg-color: rgba(168, 85, 247, 0.15);
-  --el-button-hover-border-color: var(--ar-accent);
-  --el-button-text-color: rgba(255, 255, 255, 0.7);
+  border-radius: 12px;
+  --el-button-bg-color: rgba(255, 255, 255, 0.05);
+  --el-button-border-color: rgba(255, 255, 255, 0.05);
+  --el-button-hover-bg-color: rgba(255, 255, 255, 0.1);
+  --el-button-hover-border-color: rgba(255, 255, 255, 0.1);
+  --el-button-text-color: rgba(255, 255, 255, 0.8);
 }
 
-/* ─── Transition ─── */
-.beauty-panel-enter-active,
-.beauty-panel-leave-active {
-  transition: all 0.3s ease;
+.fade-scale-enter-active,
+.fade-scale-leave-active {
+  transition: opacity 0.2s, transform 0.2s;
 }
 
-.beauty-panel-enter-from {
+.fade-scale-enter-from,
+.fade-scale-leave-to {
   opacity: 0;
-  transform: translateY(-50%) translateX(20px);
-}
-
-.beauty-panel-leave-to {
-  opacity: 0;
-  transform: translateY(-50%) translateX(20px);
+  transform: scale(0.95) translateY(10px);
 }
 </style>

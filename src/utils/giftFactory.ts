@@ -705,6 +705,61 @@ function createNeonSunglasses(): THREE.Group {
    ═══════════════════════════════════════ */
 export const GIFT_LIST: GiftDefinition[] = [
   {
+    id: 'cat',
+    name: '萌猫',
+    emoji: '🐱',
+    price: 99,
+    color: '#ffb6c1',
+    create: createCatFace,
+    animate: (g, _dt, landmarks) => {
+      // 通过 landmarks 动态定位
+      if (!landmarks) return;
+
+      // 鼻尖 4, 头顶靠后可以用 10
+      const noseKp = landmarks[4];
+      const headKp = landmarks[10];
+
+      if (noseKp && headKp) {
+        const ears = g.getObjectByName('cat-ears');
+        const nose = g.getObjectByName('cat-nose');
+
+        // 注意：MediaPipe landmarks 的坐标体系
+        // x, y 在 [0,1] 区间（归一化）。为了将它转换到面部局部坐标系，
+        // 我们利用 faceGroup 的坐标相当于中心点（通常在额头或鼻梁附近）。
+        // 实际上 faceGroup 使用了 targetMatrix（单位：厘米或相机相对距离）。
+        // 这里提供一种相对便宜的做法：
+        // landmarks 的尺寸大约是宽度比例，我们可以用相对差值。
+        // 由于 faceGroup 已经挂载在人脸中心并且做了旋转，我们只需要简单的局部 Y/Z 偏移即可，或者利用面部 bounding box。
+        // 这里做一个经验值的动态位移，如果需要极其精准，可以将 landmark 点转向量然后使用 faceGroup.worldToLocal 进行逆向投影。
+
+        // 简单局部粗定位，如果模型太大或小，可修改 scale
+        if (ears) {
+          // 放在头上某个偏移 (可基于面部绝对比例进行自适应)
+          ears.position.set(0, 16, 0);
+        }
+        if (nose) {
+          nose.position.set(0, -1.8, 4.5);
+        }
+      }
+    },
+  },
+  {
+    id: 'sunglasses',
+    name: '墨镜',
+    emoji: '🕶️',
+    price: 199,
+    color: '#00e5ff',
+    create: createNeonSunglasses,
+    animate: (g, _dt, landmarks) => {
+      if (!landmarks) return;
+      const glasses = g.getObjectByName('glasses');
+      if (glasses) {
+        // 眼睛大约在 Y = 1, Z = 4 附近
+        glasses.position.set(0, 1.5, 4.5);
+      }
+    },
+  },
+  {
     id: 'lollipop',
     name: '棒棒糖',
     emoji: '🍭',
@@ -834,62 +889,7 @@ export const GIFT_LIST: GiftDefinition[] = [
       g.rotation.z = Math.sin(dt * 1.5) * 0.05;
       animateSparkles(g, dt);
     },
-  },
-  {
-    id: 'cat',
-    name: '萌猫',
-    emoji: '🐱',
-    price: 99,
-    color: '#ffb6c1',
-    create: createCatFace,
-    animate: (g, _dt, landmarks) => {
-      // 通过 landmarks 动态定位
-      if (!landmarks) return;
-
-      // 鼻尖 4, 头顶靠后可以用 10
-      const noseKp = landmarks[4];
-      const headKp = landmarks[10];
-
-      if (noseKp && headKp) {
-        const ears = g.getObjectByName('cat-ears');
-        const nose = g.getObjectByName('cat-nose');
-
-        // 注意：MediaPipe landmarks 的坐标体系
-        // x, y 在 [0,1] 区间（归一化）。为了将它转换到面部局部坐标系，
-        // 我们利用 faceGroup 的坐标相当于中心点（通常在额头或鼻梁附近）。
-        // 实际上 faceGroup 使用了 targetMatrix（单位：厘米或相机相对距离）。
-        // 这里提供一种相对便宜的做法：
-        // landmarks 的尺寸大约是宽度比例，我们可以用相对差值。
-        // 由于 faceGroup 已经挂载在人脸中心并且做了旋转，我们只需要简单的局部 Y/Z 偏移即可，或者利用面部 bounding box。
-        // 这里做一个经验值的动态位移，如果需要极其精准，可以将 landmark 点转向量然后使用 faceGroup.worldToLocal 进行逆向投影。
-
-        // 简单局部粗定位，如果模型太大或小，可修改 scale
-        if (ears) {
-          // 放在头上某个偏移 (可基于面部绝对比例进行自适应)
-          ears.position.set(0, 16, 0);
-        }
-        if (nose) {
-          nose.position.set(0, -1.8, 4.5);
-        }
-      }
-    },
-  },
-  {
-    id: 'sunglasses',
-    name: '墨镜',
-    emoji: '🕶️',
-    price: 199,
-    color: '#00e5ff',
-    create: createNeonSunglasses,
-    animate: (g, _dt, landmarks) => {
-      if (!landmarks) return;
-      const glasses = g.getObjectByName('glasses');
-      if (glasses) {
-        // 眼睛大约在 Y = 1, Z = 4 附近
-        glasses.position.set(0, 1.5, 4.5);
-      }
-    },
-  },
+  }
 ];
 
 export function getGiftById(id: string): GiftDefinition | undefined {
